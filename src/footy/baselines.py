@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from footy.data import OUTCOMES, implied_probabilities
+from footy.elo import Elo
 
 
 class Uniform:
@@ -49,4 +50,4 @@ class Bookmaker:
 
 
 def all_baselines() -> list:
-    return [Uniform(), BaseRates(), BaseRates(recent_seasons=3), Bookmaker()]
+    return [Uniform(), BaseRates(), BaseRates(recent_seasons=3), Elo(), Bookmaker()]
