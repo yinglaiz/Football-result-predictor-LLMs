@@ -25,6 +25,10 @@ CURRENT_SEASON_START = 2026  # 2026/27 (in progress) - bump each August
 VALIDATION_SEASONS = ["2017-18", "2018-19", "2019-20", "2020-21"]
 TEST_SEASONS = ["2021-22", "2022-23", "2023-24", "2024-25", "2025-26"]
 
+# Feature groups the ML models use (see FEATURE_GROUPS in features.py).
+# Decided by ablation (`python -m footy.ablation`): remove groups that don't help.
+FEATURE_GROUPS_USED = ["elo", "form", "goals", "shots", "venue", "rest"]
+
 
 def season_code(start_year: int) -> str:
     """2025 -> '2526' (the code used in football-data.co.uk URLs)."""

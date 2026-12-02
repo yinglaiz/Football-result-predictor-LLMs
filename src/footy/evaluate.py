@@ -15,7 +15,7 @@ import pandas as pd
 
 from footy import config
 from footy.data import OUTCOMES, load_matches
-from footy.models import all_models
+from footy.models import all_models, feature_cache
 
 EPS = 1e-15  # floor for probabilities, so log(0) can't produce infinity
 REPORTS_DIR = config.ROOT / "reports"
@@ -113,10 +113,37 @@ class Model(Protocol):
         ...
 
 
-def _scores(probs: np.ndarray, results: np.ndarray) -> dict:
-    losses = log_losses(probs, results)
+PROB_COLS = ["p_home", "p_draw", "p_away"]
+
+
+def predict_all(models: list[Model], df: pd.DataFrame, seasons: list[str]) -> pd.DataFrame:
+    """Every model's prediction for every match in `seasons`: one row per (model, match)."""
+    frames = []
+    for model in models:
+        for season, train, test in walk_forward_splits(df, seasons):
+            probs = check_probs(model.predict(train, test), len(test))
+            frames.append(
+                pd.DataFrame(
+                    {
+                        "model": model.name,
+                        "season": season,
+                        "match_id": test["match_id"].to_numpy(),
+                        "result": test["result"].to_numpy(),
+                        "p_home": probs[:, 0],
+                        "p_draw": probs[:, 1],
+                        "p_away": probs[:, 2],
+                    }
+                )
+            )
+    preds = pd.concat(frames, ignore_index=True)
+    preds["log_loss"] = log_losses(preds[PROB_COLS].to_numpy(), preds["result"].to_numpy())
+    return preds
+
+
+def _scores(group: pd.DataFrame) -> dict:
+    probs, results, losses = group[PROB_COLS].to_numpy(), group["result"].to_numpy(), group["log_loss"]
     return {
-        "matches": len(results),
+        "matches": len(group),
         "log_loss": losses.mean(),
         "log_loss_se": losses.std(ddof=1) / np.sqrt(len(losses)),  # standard error: how noisy the estimate is
         "brier": brier_score(probs, results),
@@ -124,20 +151,51 @@ def _scores(probs: np.ndarray, results: np.ndarray) -> dict:
     }
 
 
+def score_table(preds: pd.DataFrame) -> pd.DataFrame:
+    """Scores per model per season, plus 'all' = every match pooled together."""
+    rows = []
+    for name, by_model in preds.groupby("model", sort=False):
+        for season, by_season in by_model.groupby("season", sort=False):
+            rows.append({"model": name, "season": season, **_scores(by_season)})
+        rows.append({"model": name, "season": "all", **_scores(by_model)})
+    return pd.DataFrame(rows)
+
+
 def evaluate(models: list[Model], df: pd.DataFrame, seasons: list[str]) -> pd.DataFrame:
     """Score every model on every season, plus 'all' = every test match pooled together."""
-    rows = []
-    for model in models:
-        all_probs, all_results = [], []
-        for season, train, test in walk_forward_splits(df, seasons):
-            probs = check_probs(model.predict(train, test), len(test))
-            results = test["result"].to_numpy()
-            rows.append({"model": model.name, "season": season, **_scores(probs, results)})
-            all_probs.append(probs)
-            all_results.append(results)
-        pooled = _scores(np.vstack(all_probs), np.concatenate(all_results))
-        rows.append({"model": model.name, "season": "all", **pooled})
-    return pd.DataFrame(rows)
+    return score_table(predict_all(models, df, seasons))
+
+
+def paired_comparison(preds: pd.DataFrame, model: str, baseline: str) -> dict:
+    """Is `model` really better than `baseline`? Compare them match by match.
+
+    For each match: difference = model's log loss - baseline's log loss (negative = model better).
+    Both models face the same matches, so "this match was hard to predict" cancels out,
+    leaving a much smaller standard error than either model's own score has.
+    """
+    a = preds[preds["model"] == model].set_index("match_id")
+    b = preds[preds["model"] == baseline].set_index("match_id")
+    if not a.index.sort_values().equals(b.index.sort_values()):
+        raise ValueError("the two models were not scored on the same matches")
+    diff = a["log_loss"] - b.loc[a.index, "log_loss"]
+    mean, se = diff.mean(), diff.std(ddof=1) / np.sqrt(len(diff))
+    by_season = diff.groupby(a["season"]).mean()
+    if mean + 1.96 * se < 0:
+        verdict = "better"
+    elif mean - 1.96 * se > 0:
+        verdict = "worse"
+    else:
+        verdict = "no clear difference"
+    return {
+        "model": model,
+        "vs": baseline,
+        "diff": mean,
+        "se": se,
+        "ci_low": mean - 1.96 * se,  # 95% confidence interval for the true difference
+        "ci_high": mean + 1.96 * se,
+        "seasons_better": f"{int((by_season < 0).sum())}/{len(by_season)}",
+        "verdict": verdict,
+    }
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -146,11 +204,20 @@ def main(argv: list[str] | None = None) -> None:
     args = p.parse_args(argv)
     seasons = config.VALIDATION_SEASONS if args.split == "validation" else config.TEST_SEASONS
 
-    results = evaluate(all_models(), load_matches(), seasons)
+    df = load_matches()
+    preds = predict_all(all_models(feature_cache(df)), df, seasons)
+    results = score_table(preds)
 
     overall = results[results["season"] == "all"].drop(columns="season").sort_values("log_loss")
     print(f"\n{args.split.upper()} seasons {seasons[0]} to {seasons[-1]} (lower log loss / Brier = better)\n")
     print(overall.round(4).to_string(index=False))
+
+    print(
+        "\nPaired comparison with Elo (diff < 0 = better than Elo; 95% interval excluding 0 = a real difference):\n"
+    )
+    others = [m for m in overall["model"] if m != "elo"]
+    paired = pd.DataFrame([paired_comparison(preds, m, "elo") for m in others]).drop(columns="vs")
+    print(paired.round(4).to_string(index=False))
 
     REPORTS_DIR.mkdir(exist_ok=True)
     out = REPORTS_DIR / f"{args.split}_results.csv"

@@ -14,9 +14,27 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from footy import config
 from footy.baselines import all_baselines
 from footy.data import OUTCOMES
-from footy.features import FEATURES, build_features
+from footy.features import FEATURE_GROUPS, build_features
+
+
+def features_for(groups: list[str]) -> list[str]:
+    """Feature names for a list of group names, e.g. ["elo", "form"]."""
+    unknown = set(groups) - set(FEATURE_GROUPS)
+    if unknown:
+        raise ValueError(f"unknown feature groups: {sorted(unknown)}")
+    return [f for g in groups for f in FEATURE_GROUPS[g]]
+
+
+def feature_cache(df: pd.DataFrame) -> pd.DataFrame:
+    """Features for every match, built once and looked up by match_id.
+
+    Safe because features only use earlier matches: a match's features are the same whether
+    they're built from all seasons or only up to its own season. A test checks this.
+    """
+    return build_features(df).set_index(df["match_id"])
 
 
 def make_logistic():
@@ -48,15 +66,22 @@ def make_boosting():
 class FeatureModel:
     """Builds features, fits an estimator on the training matches, predicts the test matches."""
 
-    def __init__(self, name: str, make_estimator, features: list[str] = FEATURES):
+    def __init__(self, name: str, make_estimator, features: list[str] | None = None, cache=None):
         self.name = name
         self.make_estimator = make_estimator
-        self.features = features
+        self.features = features or features_for(config.FEATURE_GROUPS_USED)
+        self.cache = cache  # optional output of feature_cache(), to avoid rebuilding features
 
-    def predict(self, train: pd.DataFrame, test: pd.DataFrame) -> np.ndarray:
+    def _features(self, train: pd.DataFrame, test: pd.DataFrame) -> np.ndarray:
+        if self.cache is not None:
+            ids = pd.concat([train["match_id"], test["match_id"]])
+            return self.cache.loc[ids, self.features].to_numpy(dtype=float)
         # Features only use earlier matches, so building them on train + test together is safe:
         # a test match's features may use earlier test-season results, exactly as in real use.
-        X = build_features(pd.concat([train, test]))[self.features].to_numpy(dtype=float)
+        return build_features(pd.concat([train, test]))[self.features].to_numpy(dtype=float)
+
+    def predict(self, train: pd.DataFrame, test: pd.DataFrame) -> np.ndarray:
+        X = self._features(train, test)
         X_train, X_test = X[: len(train)], X[len(train) :]
 
         # Skip the first season: everyone's Elo is 1500 and most form features are missing.
@@ -70,12 +95,12 @@ class FeatureModel:
         return probs[:, order]
 
 
-def feature_models() -> list[FeatureModel]:
+def feature_models(cache=None) -> list[FeatureModel]:
     return [
-        FeatureModel("logistic", make_logistic),
-        FeatureModel("boosting", make_boosting),
+        FeatureModel("logistic", make_logistic, cache=cache),
+        FeatureModel("boosting", make_boosting, cache=cache),
     ]
 
 
-def all_models() -> list:
-    return all_baselines() + feature_models()
+def all_models(cache=None) -> list:
+    return all_baselines() + feature_models(cache)

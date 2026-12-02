@@ -5,7 +5,15 @@ import pandas as pd
 import pytest
 
 from footy.baselines import BaseRates, Bookmaker, Uniform
-from footy.evaluate import accuracy, brier_score, evaluate, log_loss, walk_forward_splits
+from footy.evaluate import (
+    accuracy,
+    brier_score,
+    evaluate,
+    log_loss,
+    paired_comparison,
+    predict_all,
+    walk_forward_splits,
+)
 
 RESULTS = np.array(["H", "D", "A", "H"])
 PERFECT = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0]], dtype=float)
@@ -20,6 +28,7 @@ def make_matches(seasons: dict[str, str]) -> pd.DataFrame:
         for i, r in enumerate(results):
             rows.append(
                 {
+                    "match_id": f"{season}_{i}",
                     "season": season,
                     "date": start + pd.Timedelta(days=7 * i),
                     "result": r,
@@ -107,3 +116,38 @@ def test_evaluate_reports_each_season_and_pooled():
     uniform_all = out[(out["model"] == "uniform") & (out["season"] == "all")].iloc[0]
     assert uniform_all["matches"] == 8
     assert uniform_all["log_loss"] == pytest.approx(math.log(3))
+
+
+# ---------- paired comparison ----------
+
+
+def test_paired_comparison_math():
+    preds = pd.DataFrame(
+        {
+            "model": ["a"] * 4 + ["b"] * 4,
+            "season": ["s1", "s1", "s2", "s2"] * 2,
+            "match_id": [1, 2, 3, 4] * 2,
+            "log_loss": [0.9, 1.0, 1.2, 1.0, 1.0, 1.0, 1.0, 1.0],
+        }
+    )
+    cmp = paired_comparison(preds, "a", "b")
+    diffs = np.array([-0.1, 0.0, 0.2, 0.0])
+    assert cmp["diff"] == pytest.approx(diffs.mean())
+    assert cmp["se"] == pytest.approx(diffs.std(ddof=1) / 2)
+    assert cmp["seasons_better"] == "1/2"  # s1: a better (-0.05), s2: a worse (+0.10)
+    assert cmp["verdict"] == "no clear difference"
+
+
+def test_paired_comparison_detects_a_consistently_better_model():
+    df = make_matches({"2018-19": "HHHDA" * 40, "2019-20": "HHHDA" * 40})
+    preds = predict_all([Uniform(), BaseRates()], df, ["2019-20"])
+    cmp = paired_comparison(preds, "base_rates", "uniform")
+    assert cmp["diff"] < 0 and cmp["verdict"] == "better"
+
+
+def test_paired_comparison_needs_same_matches():
+    preds = pd.DataFrame(
+        {"model": ["a", "b"], "season": ["s", "s"], "match_id": [1, 2], "log_loss": [1.0, 1.0]}
+    )
+    with pytest.raises(ValueError, match="same matches"):
+        paired_comparison(preds, "a", "b")
