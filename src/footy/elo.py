@@ -66,9 +66,9 @@ def _start_season(ratings: dict, teams: set, p: EloParams) -> dict:
     return {t: mean + (ratings.get(t, newcomer) - mean) * (1 - p.regress) for t in teams}
 
 
-def run_elo(df: pd.DataFrame, p: EloParams) -> tuple[np.ndarray, dict]:
+def pre_match_ratings(df: pd.DataFrame, p: EloParams) -> tuple[np.ndarray, np.ndarray, dict]:
     """Go through matches in date order. Returns:
-    - the rating gap BEFORE each match (home - away + home advantage), one per row of df
+    - each team's rating BEFORE each match: (home ratings, away ratings), one per row of df
     - the ratings after the last match
 
     All matches on the same date are predicted before any of them updates the ratings,
@@ -83,7 +83,7 @@ def run_elo(df: pd.DataFrame, p: EloParams) -> tuple[np.ndarray, dict]:
     goal_diff = (df["home_goals"] - df["away_goals"]).to_numpy()
     teams_by_season = {s: set(g["home_team"]) | set(g["away_team"]) for s, g in df.groupby("season")}
 
-    diffs = np.empty(len(df))
+    home_r, away_r, diffs = np.empty(len(df)), np.empty(len(df)), np.empty(len(df))
     ratings: dict = {}
     season = None
     i, n = 0, len(df)
@@ -95,14 +95,21 @@ def run_elo(df: pd.DataFrame, p: EloParams) -> tuple[np.ndarray, dict]:
             season = seasons[i]
             ratings = _start_season(ratings, teams_by_season[season], p)
         for m in range(i, j):  # 1) predict the whole day...
-            diffs[m] = ratings[home[m]] + p.home_adv - ratings[away[m]]
+            home_r[m], away_r[m] = ratings[home[m]], ratings[away[m]]
+            diffs[m] = home_r[m] + p.home_adv - away_r[m]
         for m in range(i, j):  # 2) ...then learn from its results
             k = p.k * (margin_multiplier(goal_diff[m]) if p.margin else 1.0)
             change = k * (scores[m] - expected_home_score(diffs[m]))
             ratings[home[m]] += change
             ratings[away[m]] -= change
         i = j
-    return diffs, ratings
+    return home_r, away_r, ratings
+
+
+def run_elo(df: pd.DataFrame, p: EloParams) -> tuple[np.ndarray, dict]:
+    """Rating gap BEFORE each match (home - away + home advantage), and the final ratings."""
+    home_r, away_r, ratings = pre_match_ratings(df, p)
+    return home_r + p.home_adv - away_r, ratings
 
 
 class Elo:
