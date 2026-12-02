@@ -14,8 +14,8 @@ import numpy as np
 import pandas as pd
 
 from footy import config
-from footy.baselines import all_baselines
 from footy.data import OUTCOMES, load_matches
+from footy.models import all_models
 
 EPS = 1e-15  # floor for probabilities, so log(0) can't produce infinity
 REPORTS_DIR = config.ROOT / "reports"
@@ -146,7 +146,7 @@ def main(argv: list[str] | None = None) -> None:
     args = p.parse_args(argv)
     seasons = config.VALIDATION_SEASONS if args.split == "validation" else config.TEST_SEASONS
 
-    results = evaluate(all_baselines(), load_matches(), seasons)
+    results = evaluate(all_models(), load_matches(), seasons)
 
     overall = results[results["season"] == "all"].drop(columns="season").sort_values("log_loss")
     print(f"\n{args.split.upper()} seasons {seasons[0]} to {seasons[-1]} (lower log loss / Brier = better)\n")
