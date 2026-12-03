@@ -2,7 +2,7 @@
 
 Predicts Premier League match results (home win / draw / away win) as probabilities. The plan is to track how accurate the predictions are over time and publish everything on a live dashboard.
 
-The emphasis is on **honest evaluation**: time-ordered splits, no data leakage, proper scoring rules (log loss, Brier score), and comparison against simple baselines and bookmaker odds, reported even when the model loses.
+The emphasis is on **honest evaluation**: time-ordered splits, no data leakage, proper scoring rules (log loss, Brier score), paired significance tests, and comparison against simple baselines and bookmaker odds, reported even when a model loses.
 
 ## Status
 
@@ -10,27 +10,36 @@ The emphasis is on **honest evaluation**: time-ordered splits, no data leakage, 
 |---|---|---|
 | 1 | Data ingestion: historical results → SQLite, with validation and tests | ✅ |
 | 2 | Evaluation framework + baselines (base rates, Elo) vs. bookmakers | ✅ |
-| 3 | Feature engineering + gradient boosting vs. baselines vs. bookmakers | ⏳ |
+| 3 | Feature engineering, logistic regression and gradient boosting, ablation, tuning | ✅ |
+| 3+ | European and cup fixtures as fatigue features (experiment) | ⏳ |
 | 4 | FastAPI backend + Streamlit dashboard | |
 | 5 | Scheduled updates, weekly retraining, prediction log | |
 | 6 | Docker, CI (GitHub Actions), cloud deployment | |
 | 7 | Plain-English questions via LLM text-to-SQL | |
 
-## Results so far
+## Results
 
-Test seasons 2021-22 to 2025-26 (1,900 matches), each season predicted using only earlier matches. Lower log loss and Brier score are better.
+Test seasons 2021-22 to 2025-26 (1,900 matches), run once after every choice was fixed. Each season is predicted using only earlier matches. Lower log loss and Brier score are better. "vs Elo" is a paired, match-by-match comparison.
 
-| Model | Log loss (± SE) | Brier | Accuracy |
-|---|---|---|---|
-| Bookmakers (market average, margin removed) | 0.959 ± 0.011 | 0.570 | 55.3% |
-| **Elo ratings** | **0.978 ± 0.012** | **0.583** | **53.4%** |
-| Base rates (historical home/draw/away split) | 1.069 ± 0.006 | 0.647 | 44.2% |
-| Uniform (1/3 each) | 1.099 | 0.667 | 44.2% |
+| Model | Log loss (± SE) | Brier | Accuracy | vs Elo (95% interval) | Seasons better than Elo |
+|---|---|---|---|---|---|
+| Bookmakers (market average, margin removed) | 0.959 ± 0.011 | 0.570 | 55.3% | −0.018 (−0.026 to −0.011) | 5/5 |
+| **Logistic regression (Elo + shots)** | **0.974 ± 0.011** | **0.579** | **53.5%** | **−0.004 (−0.008 to −0.0002)** | **4/5** |
+| Elo ratings | 0.978 ± 0.012 | 0.583 | 53.4% | — | — |
+| Gradient boosting (Elo + shots, tuned) | 0.984 ± 0.011 | 0.586 | 53.0% | +0.007 (+0.002 to +0.012) | 0/5 |
+| Base rates (historical home/draw/away split) | 1.069 ± 0.006 | 0.647 | 44.2% | +0.091 | 0/5 |
+| Uniform (1/3 each) | 1.099 | 0.667 | 44.2% | +0.121 | 0/5 |
 
-- Elo closes **83%** of the gap between base rates and the bookmakers, using only past results.
-- It stays **0.018** behind the bookmakers, who also see injuries, team news and market information.
-- Elo's settings were tuned on separate validation seasons (2017-18 to 2020-21, log loss 0.974). The test score is almost identical, so the tuning didn't overfit.
-- Accuracy is close for Elo and the bookmakers (53% vs 55%), while log loss separates them clearly. That's why log loss is the main metric.
+**Key findings**
+
+- **The final model, logistic regression on Elo ratings plus shots on target, beats Elo**: the 95% interval excludes zero, and it wins in 4 of 5 test seasons. It gets 87% of the way from base rates to the bookmakers.
+- **Fewer features worked better.** An ablation study cut 17 features to 7 (Elo + shots on target). That doubled the validation gain over Elo, because goals, form, venue form and rest days added noise.
+- **Gradient boosting didn't help.** Its best tuned settings used depth-1 trees, so there were no feature interactions to exploit. Its small validation edge came from picking the best of 40 random settings (selection bias): it lost to Elo in every test season.
+- **All models are well calibrated:** calibration errors are 0.018–0.031 for every model and outcome.
+- **Still behind the bookmakers** by 0.014, in all 5 seasons. They also see injuries, team news and market information.
+- **Draws are barely modelled:** neither Elo nor shots says when a draw is especially likely.
+
+![Calibration on the test seasons](reports/calibration_test.png)
 
 ## Quickstart
 
@@ -47,27 +56,35 @@ python -m pytest                  # runs offline tests
 Then:
 
 ```bash
-python -m footy.evaluate          # score all models on the validation seasons
+python -m footy.evaluate          # score all models on the validation seasons, with paired comparisons
+python -m footy.features          # build pre-match features and print a sanity check
+python -m footy.ablation          # which feature groups help (validation seasons)
 python -m footy.tune_elo          # choose Elo's settings by grid search (~1 min)
+python -m footy.tune_models       # tune logistic regression and gradient boosting (~1 min)
 python -m footy.elo               # current Elo rating of every team
 jupyter lab                       # notebooks/01_explore.ipynb: data exploration
 ```
 
-`python -m footy.evaluate --split test` gives the final test scores. It's run once per stage, after all settings are fixed.
+Final results, run once per stage after all settings are fixed:
+
+```bash
+python -m footy.evaluate --split test
+python -m footy.analysis --split test   # calibration chart, coefficients, permutation importance
+```
 
 ## How models are evaluated
 
 - **Walk-forward splits:** to predict a season, a model trains only on matches played before it, then the window moves forward one season. A random split would let models learn from the future.
 - **Three groups of seasons:**
   - 2005-06 to 2016-17: training history only.
-  - 2017-18 to 2020-21: validation, used to compare ideas and tune settings.
+  - 2017-18 to 2020-21: validation, used for every choice (features, settings).
   - 2021-22 to 2025-26: test, used once to report final results.
 - **Scores:**
   - **Log loss** (main) punishes confident wrong predictions.
   - **Brier score** is a cross-check.
   - **Accuracy** is shown for reference only.
-  - The **standard error (SE)** shows how much a score would vary with a different sample of matches. Differences smaller than it are treated as noise.
-- **No same-day leakage:** all matches on a date are predicted before any of their results are used. A unit test checks that changing a result never changes an earlier prediction.
+- **Paired comparison:** two models are compared match by match. The mean difference in log loss, with its standard error and 95% interval, cancels out match difficulty, so it detects differences 3–5× smaller than comparing two separate scores.
+- **No leakage:** features use only earlier matches, and all matches on a date are predicted before any of their results are used. Unit tests check that changing a result never changes an earlier prediction or feature.
 
 ## Models
 
@@ -75,8 +92,12 @@ jupyter lab                       # notebooks/01_explore.ipynb: data exploration
 |---|---|
 | Uniform | 1/3 each outcome: the floor |
 | Base rates | Historical home/draw/away split from training seasons; ignores who is playing |
-| Elo | Team ratings updated after every match by K × (actual − expected result). A multinomial logistic regression maps the rating gap to home/draw/away probabilities. Settings (K, home advantage, summer regression, goal-margin weighting) are tuned by grid search on the validation seasons |
-| Bookmakers | Market-average odds converted to probabilities with the margin removed: the benchmark |
+| Elo | Team ratings updated after every match by K × (actual − expected result). A logistic regression maps the rating gap to home/draw/away probabilities. Settings tuned by grid search |
+| **Logistic regression** (final) | Multinomial logistic regression on 7 pre-match features: home and away Elo and their gap, plus each team's shots on target for and against over its last 10 matches. Missing values: median plus a missing flag; features standardised; regularisation C = 0.01 |
+| Gradient boosting | scikit-learn `HistGradientBoostingClassifier` on the same features, tuned by random search. Kept as a comparison |
+| Bookmakers | Market-average odds converted to probabilities with the margin removed: the benchmark, never used as a feature |
+
+**Features** (`src/footy/features.py`) are computed per team from its previous matches only. Six groups were built: Elo, form, goals, shots, venue form and rest days. The ablation kept Elo and shots; the choice is set in `FEATURE_GROUPS_USED` in `config.py`.
 
 ## Data
 
@@ -86,7 +107,7 @@ Match results, shot statistics and pre-match odds come from **[football-data.co.
 - caches finished seasons locally and waits between requests,
 - credits the source here and on the dashboard.
 
-Premier League data is loaded from **2005/06** onwards, the point from which odds and shot stats are consistently available.
+Premier League data is loaded from **2005/06** onwards, the point from which odds and shot stats are consistently available. Only league matches are included, so cup and European fixtures are missing from fatigue measures (planned next).
 
 ### `matches` table
 
@@ -102,21 +123,25 @@ Premier League data is loaded from **2005/06** onwards, the point from which odd
 
 ```
 src/footy/
-  config.py      paths, leagues, seasons, validation/test split
-  db.py          SQLite schema + connection
-  ingest.py      download → parse → validate → upsert
-  data.py        load matches, odds → probabilities
-  evaluate.py    walk-forward splits, log loss, Brier, accuracy
-  baselines.py   uniform, base rates, bookmaker
-  elo.py         Elo ratings + logistic regression
-  tune_elo.py    grid search for Elo settings
-  plotting.py    shared chart style
+  config.py        paths, seasons, validation/test split, feature groups used
+  db.py            SQLite schema + connection
+  ingest.py        download → parse → validate → upsert
+  data.py          load matches, odds → probabilities
+  features.py      leakage-safe pre-match features (rolling, per team)
+  evaluate.py      walk-forward splits, log loss, Brier, paired comparison
+  baselines.py     uniform, base rates, bookmaker
+  elo.py           Elo ratings + logistic regression
+  models.py        logistic regression and gradient boosting on features
+  ablation.py      which feature groups help
+  tune_elo.py      grid search for Elo settings
+  tune_models.py   grid / random search for the feature models
+  analysis.py      calibration, coefficients, permutation importance
+  plotting.py      shared chart style
 notebooks/
   01_explore.ipynb   data exploration
-models/
-  elo_params.json    tuned Elo settings
-reports/             evaluation results (CSV)
-tests/               unit tests + small sample data
+models/              tuned settings (Elo, logistic, boosting) as JSON
+reports/             evaluation results (CSV) and calibration chart
+tests/               53 unit tests + small sample data
 ```
 
 ## Design decisions
@@ -125,6 +150,8 @@ tests/               unit tests + small sample data
 - **Validation before loading**: score/result consistency, valid odds and duplicate checks fail loudly instead of letting bad rows reach the model.
 - **Idempotent upserts**: the pipeline can be re-run safely (e.g. on a weekly schedule) and only updates what changed.
 - **One model interface**: every model receives past matches plus the season to predict, and returns home/draw/away probabilities. So any new model plugs into the same evaluation.
+- **Every choice made on validation, never on test**: feature groups, Elo settings, C and boosting settings. Nothing was changed after the test run.
+- **Prefer the simpler model** when the flexible one doesn't clearly win.
 
 ---
 *Data: football-data.co.uk. This project is for analysis and learning, not betting advice.*

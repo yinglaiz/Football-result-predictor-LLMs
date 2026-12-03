@@ -27,7 +27,7 @@ TEST_SEASONS = ["2021-22", "2022-23", "2023-24", "2024-25", "2025-26"]
 
 # Feature groups the ML models use (see FEATURE_GROUPS in features.py).
 # Decided by ablation (`python -m footy.ablation`): remove groups that don't help.
-FEATURE_GROUPS_USED = ["elo","shots"]
+FEATURE_GROUPS_USED = ["elo", "shots"]
 
 
 def season_code(start_year: int) -> str:
