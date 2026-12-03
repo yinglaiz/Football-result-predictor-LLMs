@@ -219,6 +219,11 @@ def main(argv: list[str] | None = None) -> None:
     paired = pd.DataFrame([paired_comparison(preds, m, "elo") for m in others]).drop(columns="vs")
     print(paired.round(4).to_string(index=False))
 
+    print("\nPaired comparison with the bookmakers (diff > 0 = how far behind the bookmakers):\n")
+    behind = [m for m in ["logistic", "boosting", "elo"] if m in set(preds["model"])]
+    paired = pd.DataFrame([paired_comparison(preds, m, "bookmaker") for m in behind]).drop(columns="vs")
+    print(paired.round(4).to_string(index=False))
+
     REPORTS_DIR.mkdir(exist_ok=True)
     out = REPORTS_DIR / f"{args.split}_results.csv"
     results.round(5).to_csv(out, index=False)
