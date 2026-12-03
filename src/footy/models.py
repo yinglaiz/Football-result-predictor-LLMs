@@ -6,6 +6,9 @@ Both follow the same Model interface as the baselines, so `evaluate` scores them
   Can learn non-linear patterns and interactions, e.g. "form matters more when Elo is close".
 """
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier
@@ -37,30 +40,48 @@ def feature_cache(df: pd.DataFrame) -> pd.DataFrame:
     return build_features(df).set_index(df["match_id"])
 
 
-def make_logistic():
+# Settings: defaults below, replaced by tuned values saved by `python -m footy.tune_models`.
+LOGISTIC_PARAMS_PATH = config.ROOT / "models" / "logistic_params.json"
+BOOSTING_PARAMS_PATH = config.ROOT / "models" / "boosting_params.json"
+
+DEFAULT_LOGISTIC = {"C": 1.0}  # regularisation: smaller C = coefficients pulled harder towards 0
+
+# Football results are very noisy, so a flexible model easily memorises noise (overfits).
+# Small trees, a slow learning rate and large leaves hold it back.
+DEFAULT_BOOSTING = {
+    "learning_rate": 0.03,  # how much each new tree corrects the previous ones
+    "max_iter": 150,  # number of trees
+    "max_depth": 2,  # each tree asks at most 2 questions, e.g. "Elo gap > 50 and shots < 4?"
+    "min_samples_leaf": 200,  # every leaf must cover at least 200 matches
+    "l2_regularization": 1.0,  # extra penalty on extreme leaf values
+}
+
+
+def load_params(path: Path, defaults: dict) -> dict:
+    """Tuned settings if saved, otherwise the defaults."""
+    return {**defaults, **json.loads(path.read_text())} if path.exists() else dict(defaults)
+
+
+def save_params(path: Path, params: dict) -> None:
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(params, indent=2) + "\n")
+
+
+def make_logistic(params: dict | None = None):
     """Fill missing values with the training median (+ a 'was missing' flag),
     put features on the same scale, then fit a multinomial logistic regression."""
+    params = params or load_params(LOGISTIC_PARAMS_PATH, DEFAULT_LOGISTIC)
     return make_pipeline(
         SimpleImputer(strategy="median", add_indicator=True),
         StandardScaler(),
-        LogisticRegression(C=1.0, max_iter=2000),
+        LogisticRegression(max_iter=2000, **params),
     )
 
 
-def make_boosting():
-    """Gradient boosting with conservative starting settings (tuned in step 3).
-
-    Football results are very noisy, so a flexible model easily memorises noise (overfits).
-    Small trees, a slow learning rate and large leaves hold it back.
-    Handles missing values natively, so no imputation needed."""
-    return HistGradientBoostingClassifier(
-        learning_rate=0.03,  # how much each new tree corrects the previous ones
-        max_iter=150,  # number of trees
-        max_depth=2,  # each tree asks at most 2 questions, e.g. "Elo gap > 50 and form < 1.2?"
-        min_samples_leaf=200,  # every leaf must cover at least 200 matches
-        l2_regularization=1.0,  # extra penalty on extreme leaf values
-        random_state=0,
-    )
+def make_boosting(params: dict | None = None):
+    """Gradient boosting (many small decision trees). Handles missing values natively."""
+    params = params or load_params(BOOSTING_PARAMS_PATH, DEFAULT_BOOSTING)
+    return HistGradientBoostingClassifier(random_state=0, **params)
 
 
 class FeatureModel:

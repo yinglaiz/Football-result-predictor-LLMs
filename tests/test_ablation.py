@@ -4,7 +4,7 @@ from conftest import league
 from footy.ablation import FULL, ablation, variants
 from footy.features import FEATURE_GROUPS
 
-pytestmark = pytest.mark.usefixtures("fixed_elo_params")
+pytestmark = pytest.mark.usefixtures("fixed_settings")
 
 
 def test_variants_remove_one_group_each():

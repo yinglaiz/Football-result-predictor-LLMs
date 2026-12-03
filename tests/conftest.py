@@ -43,6 +43,11 @@ def league(seasons=SEASONS, seed=0) -> pd.DataFrame:
 
 
 @pytest.fixture
-def fixed_elo_params(monkeypatch):
-    """Use fixed Elo settings in tests, not whatever is saved in models/elo_params.json."""
+def fixed_settings(monkeypatch, tmp_path):
+    """Tests use fixed settings, not whatever is tuned and saved in models/ or chosen in config."""
     monkeypatch.setattr("footy.features.EloParams.load", classmethod(lambda cls, path=None: PARAMS))
+    monkeypatch.setattr("footy.models.LOGISTIC_PARAMS_PATH", tmp_path / "none.json")
+    monkeypatch.setattr("footy.models.BOOSTING_PARAMS_PATH", tmp_path / "none.json")
+    monkeypatch.setattr(
+        "footy.config.FEATURE_GROUPS_USED", ["elo", "form", "goals", "shots", "venue", "rest"]
+    )

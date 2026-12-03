@@ -5,7 +5,7 @@ from conftest import league
 from footy.evaluate import walk_forward_splits
 from footy.models import FeatureModel, feature_cache, features_for, make_boosting, make_logistic
 
-pytestmark = pytest.mark.usefixtures("fixed_elo_params")
+pytestmark = pytest.mark.usefixtures("fixed_settings")
 
 
 @pytest.mark.parametrize("make", [make_logistic, make_boosting])
@@ -40,7 +40,8 @@ def test_no_leakage_from_test_results():
 
     changed = test.copy()
     i = changed.index[45]
-    changed.loc[i, ["home_goals", "away_goals", "result"]] = [9, 0, "H"]
+    changed.loc[i, ["home_goals", "away_goals", "result"]] = [0, 9, "A"]
+    changed.loc[i, ["home_shots_target", "away_shots_target"]] = [0, 20]
     after = model.predict(train, changed)
 
     up_to_that_day = (test["date"] <= test.loc[i, "date"]).to_numpy()
