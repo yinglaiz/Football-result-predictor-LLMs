@@ -1,0 +1,45 @@
+date,competition,stage,home,away,score
+2025-09-24,EL,League phase MD1,Real Betis,Nottingham Forest,2-2
+2025-09-25,EL,League phase MD1,Aston Villa,Bologna,1-0
+2025-10-02,EL,League phase MD2,Feyenoord,Aston Villa,0-2
+2025-10-02,EL,League phase MD2,Nottingham Forest,Midtjylland,2-3
+2025-10-02,ECL,League phase MD1,Dynamo Kyiv,Crystal Palace,0-2
+2025-10-23,EL,League phase MD3,Go Ahead Eagles,Aston Villa,2-1
+2025-10-23,EL,League phase MD3,Nottingham Forest,Porto,2-0
+2025-10-23,ECL,League phase MD2,Crystal Palace,AEK Larnaca,0-1
+2025-11-06,EL,League phase MD4,Aston Villa,Maccabi Tel Aviv,2-0
+2025-11-06,EL,League phase MD4,Sturm Graz,Nottingham Forest,0-0
+2025-11-06,ECL,League phase MD3,Crystal Palace,AZ Alkmaar,3-1
+2025-11-27,EL,League phase MD5,Aston Villa,Young Boys,2-1
+2025-11-27,EL,League phase MD5,Nottingham Forest,Malmo,3-0
+2025-11-27,ECL,League phase MD4,Strasbourg,Crystal Palace,2-1
+2025-12-11,EL,League phase MD6,Basel,Aston Villa,1-2
+2025-12-11,EL,League phase MD6,Utrecht,Nottingham Forest,1-2
+2025-12-11,ECL,League phase MD5,Shelbourne,Crystal Palace,0-3
+2025-12-18,ECL,League phase MD6,Crystal Palace,KuPS,2-2
+2026-01-22,EL,League phase MD7,Fenerbahce,Aston Villa,0-1
+2026-01-22,EL,League phase MD7,Braga,Nottingham Forest,1-0
+2026-01-29,EL,League phase MD8,Aston Villa,Salzburg,3-2
+2026-01-29,EL,League phase MD8,Nottingham Forest,Ferencvaros,4-0
+2026-02-19,EL,Knockout play-off leg 1,Fenerbahce,Nottingham Forest,0-3
+2026-02-19,ECL,Knockout play-off leg 1,Zrinjski,Crystal Palace,1-1
+2026-02-26,EL,Knockout play-off leg 2,Nottingham Forest,Fenerbahce,1-2
+2026-02-26,ECL,Knockout play-off leg 2,Crystal Palace,Zrinjski,2-0
+2026-03-12,EL,Round of 16 leg 1,Lille,Aston Villa,0-1
+2026-03-12,EL,Round of 16 leg 1,Nottingham Forest,Midtjylland,0-1
+2026-03-12,ECL,Round of 16 leg 1,Crystal Palace,AEK Larnaca,0-0
+2026-03-19,EL,Round of 16 leg 2,Aston Villa,Lille,2-0
+2026-03-19,EL,Round of 16 leg 2,Midtjylland,Nottingham Forest,1-2 aet
+2026-03-19,ECL,Round of 16 leg 2,AEK Larnaca,Crystal Palace,1-2 aet
+2026-04-09,EL,Quarter-final leg 1,Bologna,Aston Villa,1-3
+2026-04-09,EL,Quarter-final leg 1,Porto,Nottingham Forest,1-1
+2026-04-09,ECL,Quarter-final leg 1,Crystal Palace,Fiorentina,3-0
+2026-04-16,EL,Quarter-final leg 2,Aston Villa,Bologna,4-0
+2026-04-16,EL,Quarter-final leg 2,Nottingham Forest,Porto,1-0
+2026-04-16,ECL,Quarter-final leg 2,Fiorentina,Crystal Palace,2-1
+2026-04-30,EL,Semi-final leg 1,Nottingham Forest,Aston Villa,1-0
+2026-04-30,ECL,Semi-final leg 1,Shakhtar Donetsk,Crystal Palace,1-3
+2026-05-07,EL,Semi-final leg 2,Aston Villa,Nottingham Forest,4-0
+2026-05-07,ECL,Semi-final leg 2,Crystal Palace,Shakhtar Donetsk,2-1
+2026-05-20,EL,Final (Istanbul),Freiburg,Aston Villa,0-3
+2026-05-27,ECL,Final (Leipzig),Crystal Palace,Rayo Vallecano,1-0
