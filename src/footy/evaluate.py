@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from footy import config
-from footy.data import OUTCOMES, load_matches
+from footy.data import OUTCOMES, load_european, load_matches
 from footy.models import all_models, feature_cache
 
 EPS = 1e-15  # floor for probabilities, so log(0) can't produce infinity
@@ -205,7 +205,7 @@ def main(argv: list[str] | None = None) -> None:
     seasons = config.VALIDATION_SEASONS if args.split == "validation" else config.TEST_SEASONS
 
     df = load_matches()
-    preds = predict_all(all_models(feature_cache(df)), df, seasons)
+    preds = predict_all(all_models(feature_cache(df, load_european())), df, seasons)
     results = score_table(preds)
 
     overall = results[results["season"] == "all"].drop(columns="season").sort_values("log_loss")

@@ -22,7 +22,7 @@ from sklearn.inspection import permutation_importance
 
 from footy import config
 from footy.baselines import Bookmaker
-from footy.data import OUTCOMES, load_matches
+from footy.data import OUTCOMES, load_european, load_matches
 from footy.elo import Elo
 from footy.evaluate import PROB_COLS, REPORTS_DIR, predict_all
 from footy.models import FeatureModel, feature_cache, features_for, make_logistic
@@ -128,7 +128,7 @@ def main(argv: list[str] | None = None) -> None:
     features = features_for(config.FEATURE_GROUPS_USED)
 
     df = load_matches()
-    cache = feature_cache(df)
+    cache = feature_cache(df, load_european())
     models = [FeatureModel("logistic", make_logistic, cache=cache), Elo(), Bookmaker()]
     preds = predict_all(models, df, seasons)
     label = f"{args.split} seasons {seasons[0]} to {seasons[-1]}"

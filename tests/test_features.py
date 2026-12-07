@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from footy.elo import EloParams
-from footy.features import FEATURES, REST_CAP_DAYS, build_features
+from footy.features import FEATURE_GROUPS, FEATURES, REST_CAP_DAYS, build_features
 
 PARAMS = EloParams(k=20, home_adv=0, regress=0, margin=False)
 
@@ -108,3 +108,47 @@ def test_form_resets_after_a_long_absence():
     rows.append(("2019-08-10", "A", "C", 0, 0))  # A returns 4 years later
     X = build_features(matches(rows), PARAMS)
     assert np.isnan(X.loc[6, "home_pts5"])  # old form is stale: treated as unknown
+
+
+# ---------- congestion (European games) ----------
+
+
+def european(rows: list[tuple]) -> pd.DataFrame:
+    return pd.DataFrame(rows, columns=["date", "team"]).assign(date=lambda d: pd.to_datetime(d["date"]))
+
+
+CONGESTION_LEAGUE = [
+    ("2019-08-10", "A", "B", 1, 0),  # Sat
+    ("2019-08-18", "C", "A", 0, 0),  # Sun: A played in Europe on Thu 15th
+    ("2019-08-31", "A", "D", 2, 1),  # Sat: A's last European game was 11 days ago
+]
+
+
+def test_congestion_counts_european_games_before_kickoff():
+    df = matches(CONGESTION_LEAGUE)
+    X = build_features(df, PARAMS, european=european([("2019-08-15", "A"), ("2019-08-20", "A")]))
+    # match 1 (Sun 18th): A's last game was Europe on Thu 15th -> 3 days' rest, Europe within 4 days
+    assert X.loc[1, "away_rest_all"] == 3
+    assert X.loc[1, "away_europe_4d"] == 1
+    assert X.loc[1, "away_games_14d"] == 2  # league on 10th + Europe on 15th
+    # match 2 (Sat 31st): last game Europe on Tue 20th -> 11 days, not within 4 days
+    assert X.loc[2, "home_rest_all"] == 11
+    assert X.loc[2, "home_europe_4d"] == 0
+    assert X.loc[2, "home_games_14d"] == 2  # window 17th-30th: league on 18th + Europe on 20th
+    # C has no European games: congestion = league games only
+    assert X.loc[1, "home_europe_4d"] == 0
+
+
+def test_congestion_never_uses_later_european_games():
+    df = matches(CONGESTION_LEAGUE)
+    before = build_features(df, PARAMS, european=european([("2019-08-15", "A")]))
+    after = build_features(df, PARAMS, european=european([("2019-08-15", "A"), ("2019-09-05", "A")]))
+    pd.testing.assert_frame_equal(before, after)  # a European game after every match changes nothing
+
+
+def test_congestion_missing_without_european_data_or_outside_coverage():
+    df = matches(CONGESTION_LEAGUE)
+    assert build_features(df, PARAMS)["home_rest_all"].isna().all()  # no European table given
+    late = matches([("2026-08-15", "A", "B", 1, 0), ("2026-08-22", "B", "A", 1, 0)])  # 2026-27: not covered
+    X = build_features(late, PARAMS, european=european([]))
+    assert X[FEATURE_GROUPS["congestion"]].isna().all().all()

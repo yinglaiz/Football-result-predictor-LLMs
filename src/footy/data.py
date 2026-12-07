@@ -21,6 +21,20 @@ def load_matches(db_path: Path | str = DB_PATH) -> pd.DataFrame:
     return df.drop(columns="loaded_at")
 
 
+def load_european(db_path: Path | str = DB_PATH) -> pd.DataFrame | None:
+    """European games of Premier League clubs (date, team), or None if `python -m footy.europe`
+    hasn't been run yet (then congestion features are missing)."""
+    if not Path(db_path).exists():
+        return None
+    with closing(sqlite3.connect(db_path)) as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'european_matches'"
+        ).fetchone()
+        if not exists:
+            return None
+        return pd.read_sql("SELECT date, team FROM european_matches", conn, parse_dates=["date"])
+
+
 def implied_probabilities(df: pd.DataFrame, prefix: str = "avg") -> pd.DataFrame:
     """Convert bookmaker decimal odds into probabilities.
 

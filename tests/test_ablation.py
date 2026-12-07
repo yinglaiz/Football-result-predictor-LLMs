@@ -1,3 +1,4 @@
+import pandas as pd
 import pytest
 from conftest import league
 
@@ -16,7 +17,8 @@ def test_variants_remove_one_group_each():
 
 
 def test_ablation_table():
-    table = ablation(league(), ["2019-20"])
+    no_european_games = pd.DataFrame({"date": pd.to_datetime([]), "team": []})
+    table = ablation(league(), ["2019-20"], european=no_european_games)
     assert list(table["variant"]) == list(variants())
     full = table[table["variant"] == FULL].iloc[0]
     assert full["change"] == 0 and full["verdict"] == "reference"

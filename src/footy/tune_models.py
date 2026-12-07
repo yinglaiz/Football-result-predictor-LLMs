@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from footy import config
-from footy.data import load_matches
+from footy.data import load_european, load_matches
 from footy.evaluate import REPORTS_DIR, paired_comparison, predict_all
 from footy.models import (
     BOOSTING_PARAMS_PATH,
@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> None:
     args = p.parse_args(argv)
 
     df = load_matches()
-    cache = feature_cache(df)
+    cache = feature_cache(df, load_european())
     seasons = config.VALIDATION_SEASONS
     print(f"Features: {config.FEATURE_GROUPS_USED}. Validation seasons {seasons[0]} to {seasons[-1]}.")
     REPORTS_DIR.mkdir(exist_ok=True)

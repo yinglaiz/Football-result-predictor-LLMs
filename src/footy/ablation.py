@@ -11,7 +11,7 @@ If removing a group makes predictions clearly worse, the group helps.
 import pandas as pd
 
 from footy import config
-from footy.data import load_matches
+from footy.data import load_european, load_matches
 from footy.evaluate import paired_comparison, predict_all
 from footy.features import FEATURE_GROUPS
 from footy.models import FeatureModel, feature_cache, features_for, make_logistic
@@ -46,8 +46,10 @@ def verdict(row: pd.Series) -> str:
     return unclear
 
 
-def ablation(df: pd.DataFrame, seasons: list[str], make_estimator=make_logistic, cache=None) -> pd.DataFrame:
-    cache = feature_cache(df) if cache is None else cache
+def ablation(
+    df: pd.DataFrame, seasons: list[str], make_estimator=make_logistic, european: pd.DataFrame | None = None
+) -> pd.DataFrame:
+    cache = feature_cache(df, european)
     models = [
         FeatureModel(name, make_estimator, features_for(groups), cache) for name, groups in variants().items()
     ]
@@ -71,7 +73,7 @@ def ablation(df: pd.DataFrame, seasons: list[str], make_estimator=make_logistic,
 def main() -> None:
     seasons = config.VALIDATION_SEASONS
     print(f"Ablation with logistic regression on validation seasons {seasons[0]} to {seasons[-1]}...\n")
-    table = ablation(load_matches(), seasons)
+    table = ablation(load_matches(), seasons, european=load_european())
     print("change = log loss WITHOUT the group minus WITH it (positive = the group helps)\n")
     print(table.round(4).to_string(index=False))
     print(f"\nCurrently used: FEATURE_GROUPS_USED = {config.FEATURE_GROUPS_USED} (in src/footy/config.py)")

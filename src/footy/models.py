@@ -31,13 +31,13 @@ def features_for(groups: list[str]) -> list[str]:
     return [f for g in groups for f in FEATURE_GROUPS[g]]
 
 
-def feature_cache(df: pd.DataFrame) -> pd.DataFrame:
+def feature_cache(df: pd.DataFrame, european: pd.DataFrame | None = None) -> pd.DataFrame:
     """Features for every match, built once and looked up by match_id.
 
     Safe because features only use earlier matches: a match's features are the same whether
     they're built from all seasons or only up to its own season. A test checks this.
     """
-    return build_features(df).set_index(df["match_id"])
+    return build_features(df, european=european).set_index(df["match_id"])
 
 
 # Settings: defaults below, replaced by tuned values saved by `python -m footy.tune_models`.
@@ -97,6 +97,8 @@ class FeatureModel:
         if self.cache is not None:
             ids = pd.concat([train["match_id"], test["match_id"]])
             return self.cache.loc[ids, self.features].to_numpy(dtype=float)
+        if any(f in FEATURE_GROUPS["congestion"] for f in self.features):
+            raise ValueError("congestion features need European data: pass cache=feature_cache(df, european)")
         # Features only use earlier matches, so building them on train + test together is safe:
         # a test match's features may use earlier test-season results, exactly as in real use.
         return build_features(pd.concat([train, test]))[self.features].to_numpy(dtype=float)
